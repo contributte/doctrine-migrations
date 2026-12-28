@@ -57,8 +57,8 @@ final class MigrationsExtension extends CompilerExtension
 			'logger' => (clone $expectService),
 			'migrationFactory' => (clone $expectService),
 			'comparator' => (clone $expectService),
-			'connection' => Expect::string(),
-			'manager' => Expect::string(),
+			'connection' => Expect::string()->dynamic(),
+			'manager' => Expect::string()->dynamic(),
 		]);
 	}
 
