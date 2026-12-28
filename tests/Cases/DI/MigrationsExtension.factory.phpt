@@ -37,3 +37,29 @@ Toolkit::test(function (): void {
 	$dependencyFactory = $container->getByType(DependencyFactory::class);
 	Assert::type(DummyMigrationFactory::class, $dependencyFactory->getMigrationFactory());
 });
+
+// Custom migration factory via service reference
+Toolkit::test(function (): void {
+	$container = ContainerBuilder::of()
+		->withCompiler(function (Compiler $compiler): void {
+			$compiler->addExtension('migrations', new MigrationsExtension());
+			$compiler->addConfig(Neonkit::load('
+				migrations:
+					directories:
+						App\Domain: /root/migrations
+					migrationFactory: @customFactory
+				services:
+					customFactory: Tests\Mocks\DummyMigrationFactory
+					- Symfony\Component\Console\Application
+					- Doctrine\DBAL\Driver\Mysqli\Driver
+					- Doctrine\DBAL\Connection([])
+					- Tests\Mocks\DummyConnectionRegistry
+					- Psr\Log\NullLogger
+			'));
+		})
+		->build();
+
+	/** @var DependencyFactory $dependencyFactory */
+	$dependencyFactory = $container->getByType(DependencyFactory::class);
+	Assert::same($container->getService('customFactory'), $dependencyFactory->getMigrationFactory());
+});
