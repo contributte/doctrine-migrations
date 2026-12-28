@@ -99,9 +99,19 @@ final class MigrationsExtension extends CompilerExtension
 			$configuration->addSetup('setMigrationsAreOrganizedByYearAndMonth');
 		}
 
+		$logger = $config->logger;
+
+		if ($logger !== null) {
+			// SmartStatement would create another instance of the referenced service
+			$logger = is_string($logger) && str_starts_with($logger, '@') ? new Reference(substr($logger, 1)) : SmartStatement::from($logger);
+		}
+
 		$dependencyFactory = $builder->addDefinition($this->prefix('dependencyFactory'))
 			->setType(DependencyFactory::class)
-			->setFactory(DependencyFactoryCreator::class . '::create');
+			->setFactory(
+				DependencyFactoryCreator::class . '::create',
+				$logger !== null ? ['logger' => $logger] : []
+			);
 
 		if ($config->migrationFactory !== null) {
 			$dependencyFactory->addSetup('setService', [MigrationFactory::class, SmartStatement::from($config->migrationFactory)]);
