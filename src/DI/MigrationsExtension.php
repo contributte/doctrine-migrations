@@ -21,6 +21,8 @@ use Doctrine\Migrations\Tools\Console\Command\VersionCommand;
 use Doctrine\Migrations\Version\Comparator;
 use Doctrine\Migrations\Version\MigrationFactory;
 use Nette\DI\CompilerExtension;
+use Nette\DI\Definitions\Reference;
+use Nette\DI\Definitions\ServiceDefinition;
 use Nette\DI\Definitions\Statement;
 use Nette\Schema\Expect;
 use Nette\Schema\Schema;
@@ -175,6 +177,50 @@ final class MigrationsExtension extends CompilerExtension
 			->setFactory(VersionCommand::class)
 			->setAutowired(false)
 			->addTag('console.command', 'migrations:version');
+	}
+
+	public function beforeCompile(): void
+	{
+		$connectionManagers = $this->getConnectionManagers();
+
+		if ($connectionManagers !== []) {
+			$dependencyFactory = $this->getContainerBuilder()->getDefinition($this->prefix('dependencyFactory'));
+			assert($dependencyFactory instanceof ServiceDefinition);
+			$dependencyFactory->setArgument('connectionManagers', $connectionManagers);
+		}
+	}
+
+	/**
+	 * Finds managers of nettrine/orm at compile time, so neither managers nor connections have to be created.
+	 *
+	 * @return array<string, string> connection name => manager name
+	 */
+	private function getConnectionManagers(): array
+	{
+		$builder = $this->getContainerBuilder();
+		/** @var array<string, array{name: string}> $connectionTags */
+		$connectionTags = $builder->findByTag('nettrine.dbal.connection');
+		/** @var array<string, array{name: string}> $managerTags */
+		$managerTags = $builder->findByTag('nettrine.orm.manager');
+		$managers = [];
+
+		foreach ($managerTags as $serviceName => $managerTag) {
+			$manager = $builder->getDefinition($serviceName);
+			$connection = $manager instanceof ServiceDefinition ? $manager->getCreator()->arguments[0] ?? null : null;
+			$connectionService = match (true) {
+				$connection instanceof ServiceDefinition => $connection->getName(),
+				$connection instanceof Reference => $connection->getValue(),
+				default => null,
+			};
+			$connectionName = $connectionTags[$connectionService ?? '']['name'] ?? null;
+
+			// Prefer default manager
+			if ($connectionName !== null && (!isset($managers[$connectionName]) || $managerTag['name'] === 'default')) {
+				$managers[$connectionName] = $managerTag['name'];
+			}
+		}
+
+		return $managers;
 	}
 
 }

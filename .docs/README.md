@@ -76,6 +76,10 @@ nettrine.migrations:
   connection: %env.DATABASE_CONNECTION%
 ```
 
+With `ManagerRegistry`, the `connection` option selects the manager that uses the given connection. If no manager uses it, migrations run directly on the connection and `migrations:diff` is not available. The `manager` option takes precedence over `connection`.
+
+The `--em` option overrides the configuration only if migrations use a manager, `--conn` only if they run directly on the connection.
+
 ## Usage
 
 Type `bin/console` in your terminal and there should be a `migrations` command group.
