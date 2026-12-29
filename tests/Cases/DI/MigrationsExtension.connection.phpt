@@ -313,3 +313,58 @@ Toolkit::test(function (): void {
 
 	Assert::same($container->getService('manager'), $dependencyFactory->getEntityManager());
 });
+
+// Connection without manager if registry is autowired only as ManagerRegistry
+Toolkit::test(function (): void {
+	$container = ContainerBuilder::of()
+		->withCompiler(function (Compiler $compiler): void {
+			$compiler->addExtension('migrations', new MigrationsExtension());
+			$compiler->addConfig(Neonkit::load('
+				migrations:
+					directories:
+						App\Domain: /root/migrations
+					connection: standalone
+				services:
+					registry:
+						factory: Tests\Mocks\DummyManagerRegistry
+						autowired: Doctrine\Persistence\ManagerRegistry
+			'));
+		})
+		->build();
+
+	/** @var DependencyFactory $dependencyFactory */
+	$dependencyFactory = $container->getByType(DependencyFactory::class);
+	/** @var DummyManagerRegistry $registry */
+	$registry = $container->getService('registry');
+
+	Assert::same($registry->getConnection('standalone'), $dependencyFactory->getConnection());
+	Assert::false($dependencyFactory->hasEntityManager());
+});
+
+// Default manager is preferred if managers are not known at compile time
+Toolkit::test(function (): void {
+	$container = ContainerBuilder::of()
+		->withCompiler(function (Compiler $compiler): void {
+			$compiler->addExtension('migrations', new MigrationsExtension());
+			$compiler->addConfig(Neonkit::load('
+				migrations:
+					directories:
+						App\Domain: /root/migrations
+					connection: main
+				services:
+					connection: Tests\Mocks\ContainerManagerRegistry::createConnection
+					reports: Tests\Mocks\ContainerManagerRegistry::createManager(@connection)
+					manager: Tests\Mocks\ContainerManagerRegistry::createManager(@connection)
+					- Tests\Mocks\ContainerManagerRegistry(
+						connections: [main: connection]
+						managers: [reports: reports, default: manager]
+					)
+			'));
+		})
+		->build();
+
+	/** @var DependencyFactory $dependencyFactory */
+	$dependencyFactory = $container->getByType(DependencyFactory::class);
+
+	Assert::same($container->getService('manager'), $dependencyFactory->getEntityManager());
+});
