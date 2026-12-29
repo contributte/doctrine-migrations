@@ -61,6 +61,7 @@ Toolkit::test(function (): void {
 	/** @var DependencyFactory $dependencyFactory */
 	$dependencyFactory = $container->getByType(DependencyFactory::class);
 	Assert::type(DummyComparator::class, $dependencyFactory->getVersionComparator());
+	Assert::same($container->getService('customComparator'), $dependencyFactory->getVersionComparator());
 });
 
 // Default comparator (AlphabeticalComparator) when no custom comparator is configured

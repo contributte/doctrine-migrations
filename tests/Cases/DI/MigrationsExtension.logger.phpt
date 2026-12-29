@@ -60,3 +60,75 @@ Toolkit::test(function (): void {
 	$dependencyFactory = $container->getByType(DependencyFactory::class);
 	Assert::type(NullLogger::class, $dependencyFactory->getLogger());
 });
+
+// Logger from extension configuration
+Toolkit::test(function (): void {
+	$container = ContainerBuilder::of()
+		->withCompiler(function (Compiler $compiler): void {
+			$compiler->addExtension('migrations', new MigrationsExtension());
+			$compiler->addConfig(Neonkit::load('
+				migrations:
+					directories:
+						App\Domain: /root/migrations
+					logger: Tests\Mocks\DummyLogger
+				services:
+					- Doctrine\DBAL\Driver\Mysqli\Driver
+					- Doctrine\DBAL\Connection([])
+					- Tests\Mocks\DummyConnectionRegistry
+			'));
+		})
+		->build();
+
+	/** @var DependencyFactory $dependencyFactory */
+	$dependencyFactory = $container->getByType(DependencyFactory::class);
+	Assert::type(DummyLogger::class, $dependencyFactory->getLogger());
+});
+
+// Logger from extension configuration via service reference
+Toolkit::test(function (): void {
+	$container = ContainerBuilder::of()
+		->withCompiler(function (Compiler $compiler): void {
+			$compiler->addExtension('migrations', new MigrationsExtension());
+			$compiler->addConfig(Neonkit::load('
+				migrations:
+					directories:
+						App\Domain: /root/migrations
+					logger: @customLogger
+				services:
+					customLogger: {factory: Tests\Mocks\DummyLogger, autowired: false}
+					- Doctrine\DBAL\Driver\Mysqli\Driver
+					- Doctrine\DBAL\Connection([])
+					- Tests\Mocks\DummyConnectionRegistry
+			'));
+		})
+		->build();
+
+	/** @var DependencyFactory $dependencyFactory */
+	$dependencyFactory = $container->getByType(DependencyFactory::class);
+	Assert::type(DummyLogger::class, $dependencyFactory->getLogger());
+});
+
+// Configured logger has precedence over autowired logger
+Toolkit::test(function (): void {
+	$container = ContainerBuilder::of()
+		->withCompiler(function (Compiler $compiler): void {
+			$compiler->addExtension('migrations', new MigrationsExtension());
+			$compiler->addConfig(Neonkit::load('
+				migrations:
+					directories:
+						App\Domain: /root/migrations
+					logger: @customLogger
+				services:
+					customLogger: {factory: Tests\Mocks\DummyLogger, autowired: false}
+					- Psr\Log\NullLogger
+					- Doctrine\DBAL\Driver\Mysqli\Driver
+					- Doctrine\DBAL\Connection([])
+					- Tests\Mocks\DummyConnectionRegistry
+			'));
+		})
+		->build();
+
+	/** @var DependencyFactory $dependencyFactory */
+	$dependencyFactory = $container->getByType(DependencyFactory::class);
+	Assert::same($container->getService('customLogger'), $dependencyFactory->getLogger());
+});

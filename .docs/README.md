@@ -59,6 +59,9 @@ nettrine.migrations:
   manager: <string>
 ```
 
+> [!NOTE]
+> Commands of `doctrine/migrations` always log to the console, option `logger` is used only if you work with `DependencyFactory` in your code.
+
 **Multiple databases**
 
 With only [nettrine/dbal](https://github.com/contributte/doctrine-dbal) (no registry), the single `Doctrine\DBAL\Connection` service is used; named or multiple connections require `ConnectionRegistry` or `ManagerRegistry` (e.g. [nettrine/orm](https://github.com/contributte/doctrine-orm)).
@@ -75,6 +78,10 @@ nettrine.migrations:
     App\Migrations: %appDir%/migrations
   connection: %env.DATABASE_CONNECTION%
 ```
+
+With `ManagerRegistry`, the `connection` option selects the manager that uses the given connection. If no manager uses it, migrations run directly on the connection and `migrations:diff` is not available. The `manager` option takes precedence over `connection`.
+
+The `--em` option overrides the configuration only if migrations use a manager, `--conn` only if they run directly on the connection.
 
 ## Usage
 

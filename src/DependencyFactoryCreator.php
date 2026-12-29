@@ -11,6 +11,7 @@ use Doctrine\Migrations\Configuration\EntityManager\ManagerRegistryEntityManager
 use Doctrine\Migrations\Configuration\Migration\ExistingConfiguration;
 use Doctrine\Migrations\DependencyFactory;
 use Doctrine\Migrations\Version\MigrationFactory;
+use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ConnectionRegistry;
 use Doctrine\Persistence\ManagerRegistry;
 use Nette\DI\Container;
@@ -23,20 +24,37 @@ use Psr\Log\NullLogger;
 final class DependencyFactoryCreator
 {
 
+	/**
+	 * @param array<string, string>|null $connectionManagers Connection name => manager name, null if not known at compile time
+	 */
 	public static function create(
 		Container $container,
 		Configuration $configuration,
 		?ConnectionRegistry $connectionRegistry = null,
 		?ManagerRegistry $managerRegistry = null,
-		?LoggerInterface $logger = null
+		?LoggerInterface $logger = null,
+		?array $connectionManagers = null
 	): DependencyFactory
 	{
 		$logger ??= new NullLogger();
+		$managerName = null;
+
+		// Migrations have to run on the configured connection, not on the connection of the default manager
+		if ($managerRegistry !== null && $configuration->getConnectionName() !== null && $configuration->getEntityManagerName() === null) {
+			$connectionRegistry ??= $managerRegistry;
+			$managerName = $connectionManagers !== null
+				? $connectionManagers[$configuration->getConnectionName()] ?? null
+				: self::findManagerName($managerRegistry, $configuration->getConnectionName());
+
+			if ($managerName === null) {
+				$managerRegistry = null;
+			}
+		}
 
 		if ($managerRegistry !== null) {
 			$dependencyFactory = DependencyFactory::fromEntityManager(
 				new ExistingConfiguration($configuration),
-				ManagerRegistryEntityManager::withSimpleDefault($managerRegistry),
+				ManagerRegistryEntityManager::withSimpleDefault($managerRegistry, $managerName),
 				$logger
 			);
 		} elseif ($connectionRegistry !== null) {
@@ -92,6 +110,25 @@ final class DependencyFactoryCreator
 		$dependencyFactory->setService(MigrationFactory::class, new MigrationFactoryDecorator($container, $migrationFactory));
 
 		return $dependencyFactory;
+	}
+
+	/**
+	 * Fallback for foreign registries, creates managers and their connections.
+	 */
+	private static function findManagerName(ManagerRegistry $managerRegistry, string $connectionName): ?string
+	{
+		$connection = $managerRegistry->getConnection($connectionName);
+		$defaultName = $managerRegistry->getDefaultManagerName();
+
+		foreach (array_unique([$defaultName, ...array_keys($managerRegistry->getManagerNames())]) as $name) {
+			$manager = $managerRegistry->getManager($name);
+
+			if ($manager instanceof EntityManagerInterface && $manager->getConnection() === $connection) {
+				return $name;
+			}
+		}
+
+		return null;
 	}
 
 }
